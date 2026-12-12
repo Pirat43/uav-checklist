@@ -11,14 +11,15 @@
 <meta name="apple-mobile-web-app-title" content="Чекліст БпЛА">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
   :root {
     --bg: #eef1f0; --card: #ffffff; --ink: #14202b; --muted: #5d6b76; --line: #d5dcd9;
-    --ok: #1f7a4d; --warn: #b7791f; --bad: #b42318; --accent: #1d4e6b;
+    --ok: #1f7a4d; --bad: #b42318; --accent: #1d4e6b;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #11181d; --card: #1a2329; --ink: #e6ecef; --muted: #93a1ab; --line: #2b3841;
-            --ok: #4cc38a; --warn: #e5b04a; --bad: #f08a80; --accent: #7cb7d6; }
+            --ok: #4cc38a; --bad: #f08a80; --accent: #7cb7d6; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -26,36 +27,41 @@
   main { max-width: 760px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 1.4rem; margin: 8px 0 16px; }
   h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  h3 { font-size: .95rem; margin: 14px 0 4px; color: var(--accent); }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
             padding: 14px; margin-bottom: 14px; }
   .row { display: flex; gap: 8px; }
-  .field { margin-bottom: 10px; }
+  .field { display: block; margin-bottom: 10px; }
   .field > span { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
   input[type=text], input[type=number], select { width: 100%; min-width: 0; padding: 10px; font-size: 1rem;
             border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   button { padding: 10px 16px; font-size: 1rem; border: 0; border-radius: 8px;
-           background: var(--accent); color: #fff; cursor: pointer; }
-  button:disabled { opacity: .6; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .limits { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px;
-            font-size: .9rem; color: var(--muted); }
-  .limits label { display: flex; flex-direction: column; gap: 4px; }
-  .limits [hidden] { display: none; }
-  #verdict { font-weight: 700; font-size: 1.15rem; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
-  .v-ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-  .v-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-  .v-bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
-  ul.reasons { margin: 0 0 10px; padding-left: 20px; }
+           background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
   .tablewrap { overflow-x: auto; margin-bottom: 8px; }
   table { width: 100%; border-collapse: collapse; font-size: .95rem; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { color: var(--muted); font-weight: 600; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   .check { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; }
   .check input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
   .muted { color: var(--muted); font-size: .9rem; }
+  .calc { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .grid2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  details { margin: 6px 0 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  #map { height: 300px; border-radius: 8px; border: 1px solid var(--line); margin-top: 10px; }
+  .wmark { position: relative; width: 80px; height: 80px; }
+  .wlabel { position: absolute; top: 82px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+            background: #fff; color: #14202b; border: 1px solid #14202b; border-radius: 6px;
+            padding: 2px 6px; font: 600 12px/1.3 system-ui, sans-serif; }
   #progress { float: right; color: var(--muted); font-weight: 400; font-size: .9rem; }
-  h3 { font-size: .95rem; margin: 14px 0 4px; color: var(--accent); }
+  .flight { border-top: 1px solid var(--line); padding: 10px 0; }
+  .fhead { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .fhead button { padding: 6px 10px; font-size: .85rem; }
+  .flight p { margin: 4px 0 0; }
 </style>
 </head>
 <body>
@@ -67,36 +73,54 @@
     <label class="field"><span>Тип платформи</span>
       <select id="type"></select>
     </label>
+
+    <div id="planeBox" hidden>
+      <label class="field"><span>Розмах крила, м</span>
+        <input type="number" id="span" step="0.05" min="0" placeholder="напр. 2.0">
+      </label>
+      <div class="calc" id="planeCalc" aria-live="polite">Введіть розмах крила, і я оціню вагу та швидкість звалювання.</div>
+      <details>
+        <summary>Припущення розрахунку</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label class="field"><span>Подовження крила</span><input type="number" id="ar" step="0.5" min="2" value="8"></label>
+          <label class="field"><span>Cy max</span><input type="number" id="clmax" step="0.1" min="0.5" value="1.2"></label>
+          <label class="field"><span>Вага, кг (якщо знаєте)</span><input type="number" id="mass" step="0.1" min="0" placeholder="авто"></label>
+        </div>
+        <p class="muted">Вага за замовчуванням оцінюється як 0,4 × розмах³ (кг, метри). Це груба оцінка для електричного літака, похибка може сягати 30-50%. Якщо знаєте справжню вагу, впишіть її.</p>
+      </details>
+    </div>
+
     <label class="field"><span>Місце: місто, MGRS або широта,довгота</span>
-      <span class="row" style="display:flex;gap:8px;margin:0">
+      <span class="row">
         <input type="text" id="place" placeholder="Львів  |  36UUA1234567890  |  49.84, 24.03" autocapitalize="characters" autocomplete="off">
         <button id="go">Перевірити</button>
       </span>
     </label>
     <p class="muted" style="margin:0">Для погоди координати округлюються до ~1 км і надсилаються на сервіс Open-Meteo.</p>
-    <div class="limits">
-      <label>Макс. вітер, м/с <input type="number" id="limWind" step="0.5"></label>
-      <label>Макс. пориви, м/с <input type="number" id="limGust" step="0.5"></label>
-      <label id="boxVis">Мін. видимість, м <input type="number" id="limVis" step="500"></label>
-      <label>Робоча температура, °C
-        <span class="row"><input type="number" id="limTmin"><input type="number" id="limTmax"></span>
-      </label>
-      <label id="boxWave" hidden>Макс. хвиля, м <input type="number" id="limWave" step="0.1"></label>
-      <label id="boxCur" hidden>Макс. течія, м/с <input type="number" id="limCur" step="0.1"></label>
+
+    <div id="mapBox" hidden>
+      <div id="map" role="img" aria-label="Мапа з точкою, напрямком вітру та поривами"></div>
+      <p class="muted" id="mapCaption" style="margin:6px 0 0"></p>
     </div>
-    <p class="muted" id="limNote">Стартові значення орієнтовні. Замініть їх на дані виробника вашої платформи.</p>
-    <label class="check" id="wakeBox"><input type="checkbox" id="wake"><span>Не гасити екран, поки застосунок відкритий</span></label>
+    <p class="muted" id="mapOff" hidden>Мапа недоступна без інтернету.</p>
+
+    <label class="check" id="wakeBox" style="margin-top:8px"><input type="checkbox" id="wake"><span>Не гасити екран, поки застосунок відкритий</span></label>
     <label class="check"><input type="checkbox" id="auto"><span>Оновлювати умови кожні 10 хвилин, поки застосунок відкритий</span></label>
   </section>
 
   <section id="weather" hidden>
     <h2 id="where"></h2>
     <p class="muted" id="coords" style="margin:0 0 10px"></p>
-    <div id="verdict"></div>
-    <ul class="reasons" id="reasons"></ul>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Показник у місці</th><th>Значення</th></tr></thead>
+        <tbody id="surface"></tbody>
+      </table>
+    </div>
+    <p id="planeWind" class="calc" hidden></p>
     <div class="tablewrap" id="airBox" hidden>
       <table>
-        <thead><tr><th>Висота над землею</th><th>Вітер, м/с</th><th>Темп., °C</th></tr></thead>
+        <thead><tr><th>Висота над землею</th><th>Вітер, м/с</th><th>Напрямок</th><th>Темп., °C</th></tr></thead>
         <tbody id="layers"></tbody>
       </table>
     </div>
@@ -107,54 +131,55 @@
       </table>
     </div>
     <p class="muted" id="meta"></p>
+    <label class="field"><span>Примітка до польоту (необов'язково)</span>
+      <input type="text" id="note" maxlength="300" autocomplete="off">
+    </label>
+    <button id="saveFlight">Зберегти політ у журнал</button>
+    <p class="muted" id="saveStatus" aria-live="polite" style="margin:6px 0 0"></p>
   </section>
 
   <section>
     <h2>2. Чекліст <span id="progress"></span></h2>
     <div id="list"></div>
-    <button id="reset" style="margin-top:10px;background:transparent;color:var(--muted);border:1px solid var(--line)">Скинути відмітки</button>
+    <button id="reset" class="ghost" style="margin-top:10px">Скинути відмітки</button>
+  </section>
+
+  <section>
+    <h2>3. Журнал польотів <span id="flightCount" class="muted" style="float:right"></span></h2>
+    <p class="muted" id="flightsEmpty">Поки що записів немає. Після перевірки умов натисніть «Зберегти політ у журнал».</p>
+    <div id="flights"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="exportCsv" class="ghost">Експорт у CSV</button>
+      <button id="clearFlights" class="ghost">Очистити журнал</button>
+    </div>
+    <p class="muted">Журнал зберігається лише в цьому браузері на цьому пристрої. Якщо очистити дані сайту, записи зникнуть, тож час від часу робіть експорт.</p>
   </section>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 /* ================= Типи платформ і їхні чеклісти ================= */
-/* lim: стартові ліміти (орієнтовні!). rain: bad / warn / ok. */
-const GROUPS = {
-  air: "Повітряні", surface: "Надводні", underwater: "Підводні", ground: "Наземні",
-};
+const GROUPS = { air: "Повітряні", surface: "Надводні", underwater: "Підводні", ground: "Наземні" };
 const TYPES = [
-  { id: "multi", domain: "air", name: "Мультикоптер (квадро-, гекса-, октокоптер)", rain: "bad",
-    lim: { wind: 10, gust: 12, vis: 3000, tmin: -10, tmax: 40 },
+  { id: "multi", domain: "air", name: "Мультикоптер (квадро-, гекса-, октокоптер)",
     extra: ["Пропелери без пошкоджень, надійно закріплені", "Двигуни обертаються вільно, кріплення міцні", "Підвіс і камера розблоковані"] },
-  { id: "fpv", domain: "air", name: "FPV-дрон", rain: "bad",
-    lim: { wind: 8, gust: 10, vis: 1000, tmin: -10, tmax: 40 },
+  { id: "fpv", domain: "air", name: "FPV-дрон",
     extra: ["Окуляри й відеоканал перевірено, затримка в нормі", "Налаштовано failsafe, перевірено перемикач arm/disarm", "Пропелери й рама без тріщин"] },
-  { id: "plane", domain: "air", name: "Літак (фіксоване крило)", rain: "bad",
-    lim: { wind: 12, gust: 15, vis: 5000, tmin: -20, tmax: 40 },
+  { id: "plane", domain: "air", name: "Літак (фіксоване крило)",
     extra: ["Рулі й елерони рухаються правильно та вільно", "Центрування (CG) у межах норми", "Визначено напрямок і спосіб зльоту (катапульта, руки, смуга)", "Визначено майданчик і схему посадки"] },
-  { id: "vtol", domain: "air", name: "VTOL (гібрид літака й коптера)", rain: "bad",
-    lim: { wind: 9, gust: 12, vis: 5000, tmin: -15, tmax: 40 },
+  { id: "vtol", domain: "air", name: "VTOL (гібрид літака й коптера)",
     extra: ["Підйомні гвинти та маршовий двигун перевірено", "Перевірено режим переходу (transition) і висоту переходу", "Резервна посадка в режимі коптера налаштована"] },
-  { id: "heli", domain: "air", name: "Вертоліт (одногвинтовий)", rain: "bad",
-    lim: { wind: 9, gust: 12, vis: 3000, tmin: -10, tmax: 40 },
+  { id: "heli", domain: "air", name: "Вертоліт (одногвинтовий)",
     extra: ["Лопаті без пошкоджень, ротор збалансований", "Паливо або заряд у нормі, мастило перевірено", "Автомат перекосу рухається вільно"] },
-
-  { id: "usv", domain: "surface", name: "Безекіпажний катер (USV)", rain: "warn",
-    lim: { wind: 12, gust: 15, vis: 2000, tmin: -10, tmax: 40, wave: 1.0, cur: 1.5 },
+  { id: "usv", domain: "surface", name: "Безекіпажний катер (USV)",
     extra: ["Корпус герметичний, люки й пробки закриті", "Двигун або водомет і кермо перевірено", "Антена зв'язку закріплена вище ватерлінії", "Навігаційні вогні та маяк працюють", "Відсіки сухі, помпа працює"] },
-
-  { id: "rov", domain: "underwater", name: "ROV (кабельний підводний апарат)", rain: "warn",
-    lim: { wind: 10, gust: 12, vis: 0, tmin: -5, tmax: 40, wave: 1.0, cur: 0.8 },
+  { id: "rov", domain: "underwater", name: "ROV (кабельний підводний апарат)",
     extra: ["Кабель (tether) без пошкоджень, правильно змотаний", "Ущільнення (O-ring) оглянуті, тест на герметичність пройдено", "Усі підрулювальні двигуни перевірено", "Освітлення й камера працюють", "Плавучість і балансування налаштовані"] },
-  { id: "auv", domain: "underwater", name: "AUV (автономний підводний апарат)", rain: "warn",
-    lim: { wind: 10, gust: 12, vis: 0, tmin: -5, tmax: 40, wave: 1.5, cur: 1.0 },
+  { id: "auv", domain: "underwater", name: "AUV (автономний підводний апарат)",
     extra: ["Місію завантажено, перевірено глибини й точки", "Герметичність і датчик протікання перевірено", "Баласт налаштовано під густину води", "Є засіб пошуку після спливання (маяк, стробоскоп)", "Задано критерії аварійного спливання"] },
-  { id: "glider", domain: "underwater", name: "Підводний глайдер", rain: "warn",
-    lim: { wind: 12, gust: 15, vis: 0, tmin: -5, tmax: 40, wave: 2.5, cur: 0.5 },
+  { id: "glider", domain: "underwater", name: "Підводний глайдер",
     extra: ["Плавучість і баласт налаштовані", "Супутниковий зв'язок перевірено", "Місію й глибини задано, є критерії аварійного спливання"] },
-
-  { id: "ugv", domain: "ground", name: "Наземний робот (UGV)", rain: "warn",
-    lim: { wind: 20, gust: 25, vis: 500, tmin: -20, tmax: 45 },
+  { id: "ugv", domain: "ground", name: "Наземний робот (UGV)",
     extra: ["Колеса або гусениці без пошкоджень, натяг у нормі", "Пробний рух на місці, гальма й аварійна зупинка працюють", "Вантаж закріплено, центр ваги в нормі", "Оцінено ґрунт, сніг або болото на маршруті"] },
 ];
 
@@ -168,7 +193,7 @@ const DOMAIN_ITEMS = {
 function buildChecklist(t) {
   return [
     { group: "Перед виїздом", items: [
-      "Умови в межах лімітів (блок вище)",
+      "Погоду в місці роботи переглянуто (вітер, пориви, температура)",
       "Завдання й район узгоджено, потрібні дозволи є",
       "Усі джерела живлення заряджено або заправлено",
       "Пульт, станція керування й планшет заряджені",
@@ -190,14 +215,21 @@ function buildChecklist(t) {
 
 /* ================= Стан ================= */
 const KEY = "uav-checklist-v2";
+const FKEY = "uav-flights-v1";
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { saved = {}; }
 saved.checks = saved.checks || {};
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
 
+let flights = [];
+try { flights = JSON.parse(localStorage.getItem(FKEY)) || []; } catch (e) { flights = []; }
+if (!Array.isArray(flights)) flights = [];
+function persistFlights() { try { localStorage.setItem(FKEY, JSON.stringify(flights)); } catch (e) { return false; } return true; }
+
 const $ = id => document.getElementById(id);
-const num = id => parseFloat($(id).value);
 const curType = () => TYPES.find(t => t.id === $("type").value) || TYPES[0];
+let lastResult = null;
+let rho = 1.225;                       // густина повітря, кг/м3
 
 /* ================= Вибір типу ================= */
 function fillTypes() {
@@ -214,19 +246,41 @@ function fillTypes() {
   });
   if (saved.type && TYPES.some(t => t.id === saved.type)) sel.value = saved.type;
 }
-
 function applyType() {
-  const t = curType(), L = t.lim, water = t.domain === "surface" || t.domain === "underwater";
-  $("limWind").value = L.wind; $("limGust").value = L.gust; $("limVis").value = L.vis;
-  $("limTmin").value = L.tmin; $("limTmax").value = L.tmax;
-  $("limWave").value = L.wave != null ? L.wave : "";
-  $("limCur").value = L.cur != null ? L.cur : "";
-  $("boxWave").hidden = !water; $("boxCur").hidden = !water;
-  $("boxVis").hidden = t.domain === "underwater";
+  const t = curType();
   saved.type = t.id; persist();
+  $("planeBox").hidden = t.id !== "plane";
   $("weather").hidden = true;
+  lastResult = null;
+  updatePlane();
   renderList();
 }
+
+/* ================= Літак: вага і швидкість звалювання ================= */
+function planeCalc() {
+  const b = parseFloat($("span").value);
+  if (!(b > 0)) return null;
+  const AR = parseFloat($("ar").value) || 8;
+  const cl = parseFloat($("clmax").value) || 1.2;
+  const known = parseFloat($("mass").value);
+  const m = known > 0 ? known : 0.4 * Math.pow(b, 3);
+  const S = b * b / AR;
+  const vs = Math.sqrt(2 * m * 9.81 / (rho * S * cl));
+  return { b: b, m: m, S: S, vs: vs, est: !(known > 0) };
+}
+function updatePlane() {
+  const box = $("planeCalc");
+  const c = planeCalc();
+  if (!c) { box.textContent = "Введіть розмах крила, і я оціню вагу та швидкість звалювання."; return; }
+  box.textContent = "Вага ≈ " + c.m.toFixed(1) + " кг" + (c.est ? " (оцінка)" : "") +
+    " · площа крила ≈ " + c.S.toFixed(2) + " м² · швидкість звалювання ≈ " + c.vs.toFixed(1) + " м/с (" +
+    (c.vs * 3.6).toFixed(0) + " км/год) · безпечніша швидкість на заході ≈ " + (c.vs * 1.3).toFixed(1) + " м/с";
+}
+["span", "ar", "clmax", "mass"].forEach(id => {
+  const el = $(id);
+  if (saved["p_" + id] != null && saved["p_" + id] !== "") el.value = saved["p_" + id];
+  el.addEventListener("input", () => { saved["p_" + id] = el.value; persist(); updatePlane(); });
+});
 
 /* ================= Чекліст ================= */
 function renderList() {
@@ -243,10 +297,7 @@ function renderList() {
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = !!saved.checks[id];
-      cb.dataset.id = id;
-      cb.addEventListener("change", () => {
-        saved.checks[id] = cb.checked; persist(); updateProgress();
-      });
+      cb.addEventListener("change", () => { saved.checks[id] = cb.checked; persist(); updateProgress(); });
       const span = document.createElement("span");
       span.textContent = text;
       label.append(cb, span);
@@ -255,10 +306,13 @@ function renderList() {
   });
   updateProgress();
 }
-function updateProgress() {
+function progressCounts() {
   const boxes = document.querySelectorAll("#list input[type=checkbox]");
-  const done = Array.from(boxes).filter(b => b.checked).length;
-  $("progress").textContent = done + " / " + boxes.length;
+  return { done: Array.from(boxes).filter(b => b.checked).length, total: boxes.length };
+}
+function updateProgress() {
+  const p = progressCounts();
+  $("progress").textContent = p.done + " / " + p.total;
 }
 $("reset").addEventListener("click", () => {
   const t = curType();
@@ -346,7 +400,7 @@ async function resolvePlace(raw) {
   if (ll) {
     const lat = parseFloat(ll[1]), lon = parseFloat(ll[2]);
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error("Координати поза допустимим діапазоном");
-    return { lat, lon, label: "Координати" };
+    return { lat: lat, lon: lon, label: "Координати" };
   }
   const g = await getJson("https://geocoding-api.open-meteo.com/v1/search?count=1&language=uk&name=" + encodeURIComponent(raw));
   if (!g.results || !g.results.length) throw new Error("Місце не знайдено. Введіть місто, MGRS або широту й довготу.");
@@ -354,8 +408,10 @@ async function resolvePlace(raw) {
   return { lat: p.latitude, lon: p.longitude, label: [p.name, p.admin1, p.country].filter(Boolean).join(", ") };
 }
 
-/* ================= Погода ================= */
+/* ================= Допоміжне ================= */
 const r2 = v => Math.round(v * 100) / 100;           // ~1 км
+const COMPASS = ["Пн", "ПнСх", "Сх", "ПдСх", "Пд", "ПдЗх", "Зх", "ПнЗх"];
+const compass = deg => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 function toMs(v, unit) {
   if (v == null) return null;
   if (/km/i.test(unit)) return v / 3.6;
@@ -363,12 +419,54 @@ function toMs(v, unit) {
   if (/kn/i.test(unit)) return v * 0.514444;
   return v;
 }
-function cls(v, lim) { return v > lim ? "bad" : v > lim * 0.8 ? "warn" : "ok"; }
+function addRow(tbody, cells) {
+  const tr = document.createElement("tr");
+  cells.forEach(c => { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); });
+  tbody.appendChild(tr);
+}
 
+/* ================= Мапа з вітром ================= */
+let map = null, mapMarker = null;
+function showMap(lat, lon, dirFrom, speed, gust) {
+  if (typeof L === "undefined") { $("mapBox").hidden = true; $("mapOff").hidden = false; return; }
+  $("mapOff").hidden = true;
+  $("mapBox").hidden = false;
+  if (!map) {
+    map = L.map("map").setView([lat, lon], 11);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+  } else {
+    map.setView([lat, lon], 11);
+  }
+  map.invalidateSize();
+  if (mapMarker) mapMarker.remove();
+  const to = ((dirFrom + 180) % 360).toFixed(0);        // куди дме вітер
+  const html = '<div class="wmark">' +
+    '<svg viewBox="-40 -40 80 80" width="80" height="80" aria-hidden="true">' +
+    '<g transform="rotate(' + to + ')">' +
+    '<line x1="0" y1="0" x2="0" y2="-26" stroke="#fff" stroke-width="9" stroke-linecap="round"/>' +
+    '<polygon points="0,-38 -11,-20 11,-20" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>' +
+    '<line x1="0" y1="0" x2="0" y2="-26" stroke="#c2410c" stroke-width="5" stroke-linecap="round"/>' +
+    '<polygon points="0,-36 -9,-21 9,-21" fill="#c2410c"/>' +
+    '</g>' +
+    '<circle r="6" fill="#1d4e6b" stroke="#fff" stroke-width="3"/>' +
+    '</svg>' +
+    '<div class="wlabel">' + speed.toFixed(1) + ' м/с, пориви ' + gust.toFixed(1) + '</div></div>';
+  mapMarker = L.marker([lat, lon], {
+    icon: L.divIcon({ html: html, className: "", iconSize: [80, 80], iconAnchor: [40, 40] }),
+    keyboard: false
+  }).addTo(map);
+  $("mapCaption").textContent = "Стрілка показує, куди дме вітер. Вітер з " + compass(dirFrom) + " (" + Math.round(dirFrom) + "°), " +
+    speed.toFixed(1) + " м/с, пориви " + gust.toFixed(1) + " м/с.";
+}
+
+/* ================= Погода ================= */
 async function check() {
   const q = $("place").value.trim();
   if (!q) return;
   $("go").disabled = true;
+  $("saveStatus").textContent = "";
   try {
     const t = curType(), air = t.domain === "air", water = t.domain === "surface" || t.domain === "underwater";
     const p = await resolvePlace(q);
@@ -376,11 +474,14 @@ async function check() {
 
     let url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
       "&wind_speed_unit=ms&timezone=auto&forecast_hours=1" +
-      "&current=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover" +
+      "&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,surface_pressure" +
       "&hourly=visibility";
     if (air) {
-      url += ",wind_speed_80m,wind_speed_120m,wind_speed_180m,temperature_80m,temperature_120m,temperature_180m" +
-        ",wind_speed_925hPa,wind_speed_850hPa,wind_speed_700hPa,temperature_925hPa,temperature_850hPa,temperature_700hPa" +
+      url += ",wind_speed_80m,wind_speed_120m,wind_speed_180m,wind_direction_80m,wind_direction_120m,wind_direction_180m" +
+        ",temperature_80m,temperature_120m,temperature_180m" +
+        ",wind_speed_925hPa,wind_speed_850hPa,wind_speed_700hPa" +
+        ",wind_direction_925hPa,wind_direction_850hPa,wind_direction_700hPa" +
+        ",temperature_925hPa,temperature_850hPa,temperature_700hPa" +
         ",geopotential_height_925hPa,geopotential_height_850hPa,geopotential_height_700hPa";
     }
     const jobs = [getJson(url)];
@@ -390,122 +491,172 @@ async function check() {
         .catch(() => null));
     }
     const res = await Promise.all(jobs);
-    render(t, p, lat, lon, res[0], res[1] || null);
+    render(t, p, q, lat, lon, res[0], res[1] || null);
   } catch (e) {
+    lastResult = null;
+    $("saveFlight").disabled = true;
     $("weather").hidden = false;
     $("where").textContent = "Не вдалося отримати дані";
-    $("coords").textContent = "";
-    $("verdict").className = "v-bad";
-    $("verdict").textContent = e.message;
-    $("reasons").innerHTML = "";
-    $("airBox").hidden = true; $("seaBox").hidden = true;
+    $("coords").textContent = e.message;
+    $("surface").innerHTML = "";
+    $("airBox").hidden = true; $("seaBox").hidden = true; $("planeWind").hidden = true;
     $("meta").textContent = "";
   } finally {
     $("go").disabled = false;
   }
 }
 
-function render(t, p, lat, lon, w, mar) {
+function render(t, p, raw, lat, lon, w, mar) {
   const c = w.current, h = w.hourly, elev = w.elevation || 0;
   const air = t.domain === "air", water = t.domain === "surface" || t.domain === "underwater";
-  const limWind = num("limWind"), limGust = num("limGust"), limVis = num("limVis");
-  const tmin = num("limTmin"), tmax = num("limTmax");
-  const vis = h.visibility[0];
-  const bad = [], warn = [];
+  const vis = h.visibility ? h.visibility[0] : null;
 
-  // Вітер біля поверхні
-  if (c.wind_speed_10m > limWind) bad.push("Вітер біля поверхні " + c.wind_speed_10m + " м/с > " + limWind);
-  else if (c.wind_speed_10m > limWind * 0.8) warn.push("Вітер біля поверхні близький до ліміту");
-  if (c.wind_gusts_10m > limGust) bad.push("Пориви " + c.wind_gusts_10m + " м/с > " + limGust);
-  else if (c.wind_gusts_10m > limGust * 0.8) warn.push("Пориви близькі до ліміту");
-
-  // Температура
-  if (c.temperature_2m < tmin || c.temperature_2m > tmax)
-    bad.push("Температура повітря " + c.temperature_2m + " °C поза діапазоном " + tmin + ".." + tmax);
-
-  // Видимість (не для підводних)
-  if (t.domain !== "underwater" && limVis > 0 && vis != null && vis < limVis)
-    bad.push("Видимість " + Math.round(vis) + " м < " + limVis);
-
-  // Опади
-  if (c.precipitation > 0) {
-    const msg = "Опади: " + c.precipitation + " мм";
-    if (t.rain === "bad") bad.push(msg); else if (t.rain === "warn") warn.push(msg);
+  // Густина повітря з тиску й температури (для розрахунку звалювання)
+  if (c.surface_pressure && c.temperature_2m != null) {
+    rho = (c.surface_pressure * 100) / (287.05 * (c.temperature_2m + 273.15));
   }
-  if (c.cloud_cover > 90 && air) warn.push("Суцільна хмарність " + c.cloud_cover + "%");
+  updatePlane();
+
+  // Показники в місці
+  const sb = $("surface"); sb.innerHTML = "";
+  addRow(sb, ["Вітер", c.wind_speed_10m.toFixed(1) + " м/с, з " + compass(c.wind_direction_10m) + " (" + Math.round(c.wind_direction_10m) + "°)"]);
+  addRow(sb, ["Пориви", c.wind_gusts_10m.toFixed(1) + " м/с"]);
+  addRow(sb, ["Температура", c.temperature_2m.toFixed(1) + " °C"]);
+  addRow(sb, ["Видимість", vis != null ? Math.round(vis) + " м" : "н/д"]);
+  addRow(sb, ["Опади", c.precipitation + " мм"]);
+  addRow(sb, ["Хмарність", c.cloud_cover + " %"]);
+
+  // Літак: вітер відносно звалювання
+  const pc = t.id === "plane" ? planeCalc() : null;
+  $("planeWind").hidden = !pc;
+  if (pc) {
+    $("planeWind").textContent = "Швидкість звалювання ≈ " + pc.vs.toFixed(1) + " м/с. Вітер біля землі становить " +
+      Math.round(c.wind_speed_10m / pc.vs * 100) + "% від неї, пориви " + Math.round(c.wind_gusts_10m / pc.vs * 100) + "%.";
+  }
 
   // Повітряні шари
   $("airBox").hidden = !air;
   if (air) {
-    const layers = [[10, c.wind_speed_10m, c.temperature_2m],
-      [80, h.wind_speed_80m[0], h.temperature_80m[0]],
-      [120, h.wind_speed_120m[0], h.temperature_120m[0]],
-      [180, h.wind_speed_180m[0], h.temperature_180m[0]]];
+    const layers = [
+      [10, c.wind_speed_10m, c.wind_direction_10m, c.temperature_2m],
+      [80, h.wind_speed_80m[0], h.wind_direction_80m[0], h.temperature_80m[0]],
+      [120, h.wind_speed_120m[0], h.wind_direction_120m[0], h.temperature_120m[0]],
+      [180, h.wind_speed_180m[0], h.wind_direction_180m[0], h.temperature_180m[0]],
+    ];
     ["925", "850", "700"].forEach(l => {
       const agl = h["geopotential_height_" + l + "hPa"][0] - elev;
-      if (agl > 200) layers.push([agl, h["wind_speed_" + l + "hPa"][0], h["temperature_" + l + "hPa"][0]]);
+      if (agl > 200) layers.push([agl, h["wind_speed_" + l + "hPa"][0], h["wind_direction_" + l + "hPa"][0], h["temperature_" + l + "hPa"][0]]);
     });
-    if (layers[2][1] > limWind) bad.push("Вітер на 120 м " + layers[2][1] + " м/с > " + limWind);
-    else if (layers[2][1] > limWind * 0.8) warn.push("Вітер на 120 м близький до ліміту");
     const tb = $("layers"); tb.innerHTML = "";
-    layers.forEach(l => {
-      const tr = document.createElement("tr");
-      const a = document.createElement("td"); a.textContent = Math.round(l[0]) + " м";
-      const b = document.createElement("td"); b.textContent = l[1].toFixed(1); b.className = cls(l[1], limWind);
-      const d = document.createElement("td"); d.textContent = l[2].toFixed(1);
-      tr.append(a, b, d); tb.appendChild(tr);
-    });
+    layers.forEach(l => addRow(tb, [Math.round(l[0]) + " м", l[1].toFixed(1), compass(l[2]) + " " + Math.round(l[2]) + "°", l[3].toFixed(1)]));
   }
 
   // Море
   $("seaBox").hidden = !water;
   if (water) {
-    const limWave = num("limWave"), limCur = num("limCur");
     const m = mar && mar.current ? mar.current : null, u = mar && mar.current_units ? mar.current_units : {};
     const wave = m ? m.wave_height : null, per = m ? m.wave_period : null, sst = m ? m.sea_surface_temperature : null;
     const cur = m ? toMs(m.ocean_current_velocity, u.ocean_current_velocity || "km/h") : null;
-    const rows = [];
+    const sea = $("sea"); sea.innerHTML = "";
     if (wave == null && cur == null) {
-      warn.push("Дані по морю для цієї точки недоступні (суша або поза покриттям)");
-      rows.push(["Дані", "недоступні", ""]);
+      addRow(sea, ["Дані", "недоступні для цієї точки (суша або поза покриттям)"]);
     } else {
-      if (wave != null) {
-        rows.push(["Висота хвилі, м", wave.toFixed(2), cls(wave, limWave)]);
-        if (wave > limWave) bad.push("Хвиля " + wave.toFixed(2) + " м > " + limWave);
-        else if (wave > limWave * 0.8) warn.push("Хвиля близька до ліміту");
-      }
-      if (per != null) rows.push(["Період хвилі, с", per.toFixed(1), ""]);
-      if (sst != null) rows.push(["Температура води, °C", sst.toFixed(1), ""]);
-      if (cur != null) {
-        rows.push(["Течія, м/с", cur.toFixed(2), cls(cur, limCur)]);
-        if (cur > limCur) bad.push("Течія " + cur.toFixed(2) + " м/с > " + limCur);
-        else if (cur > limCur * 0.8) warn.push("Течія близька до ліміту");
-      }
+      if (wave != null) addRow(sea, ["Висота хвилі", wave.toFixed(2) + " м"]);
+      if (per != null) addRow(sea, ["Період хвилі", per.toFixed(1) + " с"]);
+      if (sst != null) addRow(sea, ["Температура води", sst.toFixed(1) + " °C"]);
+      if (cur != null) addRow(sea, ["Течія", cur.toFixed(2) + " м/с"]);
     }
-    const sb = $("sea"); sb.innerHTML = "";
-    rows.forEach(r => {
-      const tr = document.createElement("tr");
-      const a = document.createElement("td"); a.textContent = r[0];
-      const b = document.createElement("td"); b.textContent = r[1]; b.className = r[2];
-      tr.append(a, b); sb.appendChild(tr);
-    });
   }
 
-  // Підсумок
+  // Заголовок і мета
   $("weather").hidden = false;
   $("where").textContent = p.label + " · " + t.name;
   $("coords").textContent = "Широта " + lat.toFixed(2) + ", довгота " + lon.toFixed(2) +
     " · висота місцевості " + Math.round(elev) + " м н.р.м.";
-  const v = $("verdict");
-  if (bad.length) { v.className = "v-bad"; v.textContent = "Не рекомендовано"; }
-  else if (warn.length) { v.className = "v-warn"; v.textContent = "З обережністю"; }
-  else { v.className = "v-ok"; v.textContent = "Умови в нормі"; }
-  $("reasons").innerHTML = "";
-  bad.concat(warn).forEach(s => { const li = document.createElement("li"); li.textContent = s; $("reasons").appendChild(li); });
-  $("meta").textContent = "Видимість: " + (vis != null ? Math.round(vis) + " м" : "н/д") +
-    ". Хмарність: " + c.cloud_cover + "%. Дані: Open-Meteo, оновлено " + c.time.replace("T", " ") +
+  $("meta").textContent = "Дані: Open-Meteo, оновлено " + c.time.replace("T", " ") +
     ". Це допоміжна оцінка: орієнтуйтеся також на показники самої платформи й офіційні джерела.";
+
+  showMap(lat, lon, c.wind_direction_10m, c.wind_speed_10m, c.wind_gusts_10m);
+
+  // Знімок для журналу
+  lastResult = {
+    ts: new Date().toISOString(), when: new Date().toLocaleString("uk-UA"),
+    typeId: t.id, typeName: t.name, input: raw, label: p.label, lat: lat, lon: lon,
+    wind: c.wind_speed_10m, gust: c.wind_gusts_10m, dir: c.wind_direction_10m,
+    temp: c.temperature_2m, vis: vis, precip: c.precipitation, cloud: c.cloud_cover,
+    span: pc ? pc.b : null, mass: pc ? pc.m : null, vs: pc ? pc.vs : null
+  };
+  $("saveFlight").disabled = false;
 }
+
+/* ================= Журнал польотів ================= */
+function flightText(f) {
+  let s = "Вітер " + f.wind.toFixed(1) + " м/с з " + compass(f.dir) + " " + Math.round(f.dir) + "°, пориви " + f.gust.toFixed(1) +
+    " м/с, " + f.temp.toFixed(1) + " °C, видимість " + (f.vis != null ? Math.round(f.vis) + " м" : "н/д");
+  if (f.vs) s += ". Літак: розмах " + f.span + " м, вага ≈ " + f.mass.toFixed(1) + " кг, звалювання ≈ " + f.vs.toFixed(1) + " м/с";
+  return s;
+}
+function renderFlights() {
+  const box = $("flights");
+  box.innerHTML = "";
+  $("flightsEmpty").hidden = flights.length > 0;
+  $("flightCount").textContent = flights.length ? flights.length + " записів" : "";
+  flights.forEach(f => {
+    const d = document.createElement("div"); d.className = "flight";
+    const head = document.createElement("div"); head.className = "fhead";
+    const title = document.createElement("strong"); title.textContent = f.when + " · " + f.typeName;
+    const del = document.createElement("button"); del.className = "ghost"; del.textContent = "Видалити";
+    del.addEventListener("click", () => {
+      if (!confirm("Видалити цей запис?")) return;
+      flights = flights.filter(x => x.id !== f.id);
+      persistFlights(); renderFlights();
+    });
+    head.append(title, del);
+    const where = document.createElement("p"); where.textContent = f.input + " (" + f.lat.toFixed(2) + ", " + f.lon.toFixed(2) + ")";
+    const meteo = document.createElement("p"); meteo.className = "muted"; meteo.textContent = flightText(f);
+    const chk = document.createElement("p"); chk.className = "muted"; chk.textContent = "Чекліст: " + f.checks;
+    d.append(head, where, meteo, chk);
+    if (f.note) { const n = document.createElement("p"); n.textContent = "Примітка: " + f.note; d.appendChild(n); }
+    box.appendChild(d);
+  });
+}
+$("saveFlight").addEventListener("click", () => {
+  if (!lastResult) return;
+  const p = progressCounts();
+  const rec = Object.assign({}, lastResult, {
+    id: Date.now(), checks: p.done + " з " + p.total, note: $("note").value.trim()
+  });
+  flights.unshift(rec);
+  if (flights.length > 500) flights.length = 500;
+  const ok = persistFlights();
+  renderFlights();
+  $("note").value = "";
+  $("saveStatus").textContent = ok ? "Політ збережено в журнал." : "Не вдалося зберегти: браузер не дає записати дані.";
+});
+$("clearFlights").addEventListener("click", () => {
+  if (!flights.length || !confirm("Видалити всі записи журналу?")) return;
+  flights = []; persistFlights(); renderFlights();
+});
+
+function csvCell(v) {
+  if (v == null) return "";
+  let s = String(v);
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   // захист від формул у таблицях
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+$("exportCsv").addEventListener("click", () => {
+  if (!flights.length) { $("saveStatus").textContent = ""; alert("Журнал порожній."); return; }
+  const head = ["Дата", "Платформа", "Місце (як введено)", "Широта", "Довгота", "Вітер, м/с", "Напрямок, °", "Пориви, м/с",
+    "Температура, °C", "Видимість, м", "Опади, мм", "Хмарність, %", "Розмах крила, м", "Вага, кг", "Звалювання, м/с", "Чекліст", "Примітка"];
+  const rows = flights.map(f => [f.when, f.typeName, f.input, f.lat, f.lon, f.wind, f.dir, f.gust, f.temp, f.vis, f.precip,
+    f.cloud, f.span, f.mass != null ? Number(f.mass.toFixed(2)) : null, f.vs != null ? Number(f.vs.toFixed(2)) : null, f.checks, f.note]);
+  const csv = "\uFEFF" + [head].concat(rows).map(r => r.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "zhurnal-polotiv.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});
 
 /* ================= Запуск ================= */
 $("go").addEventListener("click", check);
@@ -514,9 +665,7 @@ $("type").addEventListener("change", applyType);
 
 /* ---- Встановлення як застосунок (PWA) ---- */
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
-  });
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 }
 
 /* ---- Не гасити екран (працює, поки застосунок на екрані) ---- */
@@ -539,7 +688,9 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 fillTypes();
+$("saveFlight").disabled = true;
 applyType();
+renderFlights();
 </script>
 </body>
 </html>

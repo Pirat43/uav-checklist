@@ -1,5 +1,5 @@
 // Змінюйте номер версії, коли оновлюєте сайт, щоб телефон підтягнув нову версію
-const CACHE = "uav-checklist-v3";
+const CACHE = "uav-checklist-v4";
 const SHELL = [
   "./",
   "./index.html",
