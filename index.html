@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Безекіпажні системи: чекліст і умови</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4e6b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Чекліст БпЛА">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #eef1f0; --card: #ffffff; --ink: #14202b; --muted: #5d6b76; --line: #d5dcd9;
+    --ok: #1f7a4d; --warn: #b7791f; --bad: #b42318; --accent: #1d4e6b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11181d; --card: #1a2329; --ink: #e6ecef; --muted: #93a1ab; --line: #2b3841;
+            --ok: #4cc38a; --warn: #e5b04a; --bad: #f08a80; --accent: #7cb7d6; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+            padding: 14px; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; }
+  .field { margin-bottom: 10px; }
+  .field > span { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=number], select { width: 100%; min-width: 0; padding: 10px; font-size: 1rem;
+            border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  button { padding: 10px 16px; font-size: 1rem; border: 0; border-radius: 8px;
+           background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .limits { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px;
+            font-size: .9rem; color: var(--muted); }
+  .limits label { display: flex; flex-direction: column; gap: 4px; }
+  .limits [hidden] { display: none; }
+  #verdict { font-weight: 700; font-size: 1.15rem; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+  .v-ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .v-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .v-bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  ul.reasons { margin: 0 0 10px; padding-left: 20px; }
+  .tablewrap { overflow-x: auto; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .check { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; }
+  .check input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  #progress { float: right; color: var(--muted); font-weight: 400; font-size: .9rem; }
+  h3 { font-size: .95rem; margin: 14px 0 4px; color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Безекіпажні системи: чекліст і умови</h1>
+
+  <section>
+    <h2>1. Платформа і місце</h2>
+    <label class="field"><span>Тип платформи</span>
+      <select id="type"></select>
+    </label>
+    <label class="field"><span>Місце: місто, MGRS або широта,довгота</span>
+      <span class="row" style="display:flex;gap:8px;margin:0">
+        <input type="text" id="place" placeholder="Львів  |  36UUA1234567890  |  49.84, 24.03" autocapitalize="characters" autocomplete="off">
+        <button id="go">Перевірити</button>
+      </span>
+    </label>
+    <p class="muted" style="margin:0">Для погоди координати округлюються до ~1 км і надсилаються на сервіс Open-Meteo.</p>
+    <div class="limits">
+      <label>Макс. вітер, м/с <input type="number" id="limWind" step="0.5"></label>
+      <label>Макс. пориви, м/с <input type="number" id="limGust" step="0.5"></label>
+      <label id="boxVis">Мін. видимість, м <input type="number" id="limVis" step="500"></label>
+      <label>Робоча температура, °C
+        <span class="row"><input type="number" id="limTmin"><input type="number" id="limTmax"></span>
+      </label>
+      <label id="boxWave" hidden>Макс. хвиля, м <input type="number" id="limWave" step="0.1"></label>
+      <label id="boxCur" hidden>Макс. течія, м/с <input type="number" id="limCur" step="0.1"></label>
+    </div>
+    <p class="muted" id="limNote">Стартові значення орієнтовні. Замініть їх на дані виробника вашої платформи.</p>
+    <label class="check" id="wakeBox"><input type="checkbox" id="wake"><span>Не гасити екран, поки застосунок відкритий</span></label>
+    <label class="check"><input type="checkbox" id="auto"><span>Оновлювати умови кожні 10 хвилин, поки застосунок відкритий</span></label>
+  </section>
+
+  <section id="weather" hidden>
+    <h2 id="where"></h2>
+    <p class="muted" id="coords" style="margin:0 0 10px"></p>
+    <div id="verdict"></div>
+    <ul class="reasons" id="reasons"></ul>
+    <div class="tablewrap" id="airBox" hidden>
+      <table>
+        <thead><tr><th>Висота над землею</th><th>Вітер, м/с</th><th>Темп., °C</th></tr></thead>
+        <tbody id="layers"></tbody>
+      </table>
+    </div>
+    <div class="tablewrap" id="seaBox" hidden>
+      <table>
+        <thead><tr><th>Море</th><th>Значення</th></tr></thead>
+        <tbody id="sea"></tbody>
+      </table>
+    </div>
+    <p class="muted" id="meta"></p>
+  </section>
+
+  <section>
+    <h2>2. Чекліст <span id="progress"></span></h2>
+    <div id="list"></div>
+    <button id="reset" style="margin-top:10px;background:transparent;color:var(--muted);border:1px solid var(--line)">Скинути відмітки</button>
+  </section>
+</main>
+
+<script>
+/* ================= Типи платформ і їхні чеклісти ================= */
+/* lim: стартові ліміти (орієнтовні!). rain: bad / warn / ok. */
+const GROUPS = {
+  air: "Повітряні", surface: "Надводні", underwater: "Підводні", ground: "Наземні",
+};
+const TYPES = [
+  { id: "multi", domain: "air", name: "Мультикоптер (квадро-, гекса-, октокоптер)", rain: "bad",
+    lim: { wind: 10, gust: 12, vis: 3000, tmin: -10, tmax: 40 },
+    extra: ["Пропелери без пошкоджень, надійно закріплені", "Двигуни обертаються вільно, кріплення міцні", "Підвіс і камера розблоковані"] },
+  { id: "fpv", domain: "air", name: "FPV-дрон", rain: "bad",
+    lim: { wind: 8, gust: 10, vis: 1000, tmin: -10, tmax: 40 },
+    extra: ["Окуляри й відеоканал перевірено, затримка в нормі", "Налаштовано failsafe, перевірено перемикач arm/disarm", "Пропелери й рама без тріщин"] },
+  { id: "plane", domain: "air", name: "Літак (фіксоване крило)", rain: "bad",
+    lim: { wind: 12, gust: 15, vis: 5000, tmin: -20, tmax: 40 },
+    extra: ["Рулі й елерони рухаються правильно та вільно", "Центрування (CG) у межах норми", "Визначено напрямок і спосіб зльоту (катапульта, руки, смуга)", "Визначено майданчик і схему посадки"] },
+  { id: "vtol", domain: "air", name: "VTOL (гібрид літака й коптера)", rain: "bad",
+    lim: { wind: 9, gust: 12, vis: 5000, tmin: -15, tmax: 40 },
+    extra: ["Підйомні гвинти та маршовий двигун перевірено", "Перевірено режим переходу (transition) і висоту переходу", "Резервна посадка в режимі коптера налаштована"] },
+  { id: "heli", domain: "air", name: "Вертоліт (одногвинтовий)", rain: "bad",
+    lim: { wind: 9, gust: 12, vis: 3000, tmin: -10, tmax: 40 },
+    extra: ["Лопаті без пошкоджень, ротор збалансований", "Паливо або заряд у нормі, мастило перевірено", "Автомат перекосу рухається вільно"] },
+
+  { id: "usv", domain: "surface", name: "Безекіпажний катер (USV)", rain: "warn",
+    lim: { wind: 12, gust: 15, vis: 2000, tmin: -10, tmax: 40, wave: 1.0, cur: 1.5 },
+    extra: ["Корпус герметичний, люки й пробки закриті", "Двигун або водомет і кермо перевірено", "Антена зв'язку закріплена вище ватерлінії", "Навігаційні вогні та маяк працюють", "Відсіки сухі, помпа працює"] },
+
+  { id: "rov", domain: "underwater", name: "ROV (кабельний підводний апарат)", rain: "warn",
+    lim: { wind: 10, gust: 12, vis: 0, tmin: -5, tmax: 40, wave: 1.0, cur: 0.8 },
+    extra: ["Кабель (tether) без пошкоджень, правильно змотаний", "Ущільнення (O-ring) оглянуті, тест на герметичність пройдено", "Усі підрулювальні двигуни перевірено", "Освітлення й камера працюють", "Плавучість і балансування налаштовані"] },
+  { id: "auv", domain: "underwater", name: "AUV (автономний підводний апарат)", rain: "warn",
+    lim: { wind: 10, gust: 12, vis: 0, tmin: -5, tmax: 40, wave: 1.5, cur: 1.0 },
+    extra: ["Місію завантажено, перевірено глибини й точки", "Герметичність і датчик протікання перевірено", "Баласт налаштовано під густину води", "Є засіб пошуку після спливання (маяк, стробоскоп)", "Задано критерії аварійного спливання"] },
+  { id: "glider", domain: "underwater", name: "Підводний глайдер", rain: "warn",
+    lim: { wind: 12, gust: 15, vis: 0, tmin: -5, tmax: 40, wave: 2.5, cur: 0.5 },
+    extra: ["Плавучість і баласт налаштовані", "Супутниковий зв'язок перевірено", "Місію й глибини задано, є критерії аварійного спливання"] },
+
+  { id: "ugv", domain: "ground", name: "Наземний робот (UGV)", rain: "warn",
+    lim: { wind: 20, gust: 25, vis: 500, tmin: -20, tmax: 45 },
+    extra: ["Колеса або гусениці без пошкоджень, натяг у нормі", "Пробний рух на місці, гальма й аварійна зупинка працюють", "Вантаж закріплено, центр ваги в нормі", "Оцінено ґрунт, сніг або болото на маршруті"] },
+];
+
+const DOMAIN_ITEMS = {
+  air: ["Майданчик чистий, люди й перешкоди поза зоною", "Є GPS-фіксація, достатньо супутників", "Задано точку повернення й висоту повернення вище перешкод", "Перевірено обмеження повітряного простору"],
+  surface: ["Маршрут і геозону задано, перевірено обстановку на акваторії", "Є засіб буксирування або порятунку платформи", "Перевірено район спуску на воду та повернення"],
+  underwater: ["Відомі глибини й перешкоди на маршруті", "Є судно або берег для спуску й підйому, продумано повернення апарата", "Перевірено район спуску на воду"],
+  ground: ["Маршрут і рельєф оцінено", "Аварійна зупинка (E-stop) перевірена", "Визначено зону безпеки навколо робота"],
+};
+
+function buildChecklist(t) {
+  return [
+    { group: "Перед виїздом", items: [
+      "Умови в межах лімітів (блок вище)",
+      "Завдання й район узгоджено, потрібні дозволи є",
+      "Усі джерела живлення заряджено або заправлено",
+      "Пульт, станція керування й планшет заряджені",
+    ]},
+    { group: "Спільне для типу: " + GROUPS[t.domain].toLowerCase(), items: DOMAIN_ITEMS[t.domain] },
+    { group: "Платформа: " + t.name, items: t.extra },
+    { group: "Зв'язок і дані", items: [
+      "Канал керування перевірено, є запасний",
+      "Задано дії при втраті зв'язку (failsafe)",
+      "Запис логів і відео увімкнено, на носії є місце",
+    ]},
+    { group: "Після використання", items: [
+      "Платформу вимкнено, джерела живлення охололи",
+      "Огляд корпусу й рухомих частин",
+      "Записано час роботи й зауваження",
+    ]},
+  ];
+}
+
+/* ================= Стан ================= */
+const KEY = "uav-checklist-v2";
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { saved = {}; }
+saved.checks = saved.checks || {};
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const curType = () => TYPES.find(t => t.id === $("type").value) || TYPES[0];
+
+/* ================= Вибір типу ================= */
+function fillTypes() {
+  const sel = $("type");
+  Object.keys(GROUPS).forEach(d => {
+    const og = document.createElement("optgroup");
+    og.label = GROUPS[d];
+    TYPES.filter(t => t.domain === d).forEach(t => {
+      const o = document.createElement("option");
+      o.value = t.id; o.textContent = t.name;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  if (saved.type && TYPES.some(t => t.id === saved.type)) sel.value = saved.type;
+}
+
+function applyType() {
+  const t = curType(), L = t.lim, water = t.domain === "surface" || t.domain === "underwater";
+  $("limWind").value = L.wind; $("limGust").value = L.gust; $("limVis").value = L.vis;
+  $("limTmin").value = L.tmin; $("limTmax").value = L.tmax;
+  $("limWave").value = L.wave != null ? L.wave : "";
+  $("limCur").value = L.cur != null ? L.cur : "";
+  $("boxWave").hidden = !water; $("boxCur").hidden = !water;
+  $("boxVis").hidden = t.domain === "underwater";
+  saved.type = t.id; persist();
+  $("weather").hidden = true;
+  renderList();
+}
+
+/* ================= Чекліст ================= */
+function renderList() {
+  const t = curType(), box = $("list");
+  box.innerHTML = "";
+  buildChecklist(t).forEach((g, gi) => {
+    const h = document.createElement("h3");
+    h.textContent = g.group;
+    box.appendChild(h);
+    g.items.forEach((text, ii) => {
+      const id = t.id + ":" + gi + "-" + ii;
+      const label = document.createElement("label");
+      label.className = "check";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!saved.checks[id];
+      cb.dataset.id = id;
+      cb.addEventListener("change", () => {
+        saved.checks[id] = cb.checked; persist(); updateProgress();
+      });
+      const span = document.createElement("span");
+      span.textContent = text;
+      label.append(cb, span);
+      box.appendChild(label);
+    });
+  });
+  updateProgress();
+}
+function updateProgress() {
+  const boxes = document.querySelectorAll("#list input[type=checkbox]");
+  const done = Array.from(boxes).filter(b => b.checked).length;
+  $("progress").textContent = done + " / " + boxes.length;
+}
+$("reset").addEventListener("click", () => {
+  const t = curType();
+  Object.keys(saved.checks).forEach(k => { if (k.indexOf(t.id + ":") === 0) delete saved.checks[k]; });
+  persist(); renderList();
+});
+
+/* ================= MGRS -> широта/довгота ================= */
+const MGRS_RE = /^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z])([A-HJ-NP-V])(\d{0,10})$/;
+const MIN_NORTHING = { C:0, D:2000000, E:2800000, F:3700000, G:4600000, H:5500000, J:6400000, K:7300000,
+  L:8200000, M:9100000, N:0, P:800000, Q:1700000, R:2600000, S:3500000, T:4400000, U:5300000, V:6200000,
+  W:7000000, X:7900000 };
+
+function colEasting(ch, set) {
+  let cur = "AJSAJS".charCodeAt(set - 1), val = 100000, rewound = false;
+  while (cur !== ch.charCodeAt(0)) {
+    cur++;
+    if (cur === 73) cur++;       // I
+    if (cur === 79) cur++;       // O
+    if (cur > 90) { if (rewound) throw new Error("Некоректна літера стовпця MGRS"); cur = 65; rewound = true; }
+    val += 100000;
+  }
+  return val;
+}
+function rowNorthing(ch, set) {
+  let cur = "AFAFAF".charCodeAt(set - 1), val = 0;
+  while (cur !== ch.charCodeAt(0)) {
+    cur++;
+    if (cur === 73) cur++;
+    if (cur === 79) cur++;
+    if (cur > 86) cur = 65;      // після V знову A
+    val += 100000;
+  }
+  return val;
+}
+function parseMgrs(s) {
+  const m = MGRS_RE.exec(s);
+  if (!m) return null;
+  const zone = parseInt(m[1], 10), band = m[2], digits = m[5];
+  if (zone < 1 || zone > 60) throw new Error("Зона MGRS має бути від 1 до 60");
+  if (digits.length % 2) throw new Error("У MGRS має бути парна кількість цифр");
+  const set = (zone % 6) || 6;
+  const half = digits.length / 2, scale = Math.pow(10, 5 - half);
+  const e = (half ? parseInt(digits.slice(0, half), 10) : 0) * scale;
+  const n = (half ? parseInt(digits.slice(half), 10) : 0) * scale;
+  let north100 = rowNorthing(m[4], set);
+  while (north100 < MIN_NORTHING[band]) north100 += 2000000;
+  const easting = colEasting(m[3], set) + e, northing = north100 + n;
+  return utmToLatLon(zone, band >= "N", easting, northing);
+}
+function utmToLatLon(zone, north, easting, northing) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996;
+  const e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const x = easting - 500000, y = north ? northing : northing - 10000000;
+  const M = y / k0;
+  const mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * Math.pow(e2, 3) / 256));
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const phi1 = mu + (3 * e1 / 2 - 27 * Math.pow(e1, 3) / 32) * Math.sin(2 * mu)
+    + (21 * e1 * e1 / 16 - 55 * Math.pow(e1, 4) / 32) * Math.sin(4 * mu)
+    + (151 * Math.pow(e1, 3) / 96) * Math.sin(6 * mu)
+    + (1097 * Math.pow(e1, 4) / 512) * Math.sin(8 * mu);
+  const s = Math.sin(phi1), c = Math.cos(phi1), t = Math.tan(phi1);
+  const N1 = a / Math.sqrt(1 - e2 * s * s), T1 = t * t, C1 = ep2 * c * c;
+  const R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5), D = x / (N1 * k0);
+  const lat = phi1 - (N1 * t / R1) * (D * D / 2
+    - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * Math.pow(D, 4) / 24
+    + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * Math.pow(D, 6) / 720);
+  const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+  const lon = lon0 + (D - (1 + 2 * T1 + C1) * Math.pow(D, 3) / 6
+    + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * Math.pow(D, 5) / 120) / c;
+  return [lat * 180 / Math.PI, lon * 180 / Math.PI];
+}
+
+/* ================= Визначення місця ================= */
+async function getJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Помилка запиту: " + r.status);
+  return r.json();
+}
+async function resolvePlace(raw) {
+  const compact = raw.replace(/[\s.\-]/g, "").toUpperCase();
+  const mg = MGRS_RE.test(compact) && compact.length >= 5 ? parseMgrs(compact) : null;
+  if (mg) return { lat: mg[0], lon: mg[1], label: "MGRS " + compact };
+  const ll = /^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/.exec(raw.trim());
+  if (ll) {
+    const lat = parseFloat(ll[1]), lon = parseFloat(ll[2]);
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error("Координати поза допустимим діапазоном");
+    return { lat, lon, label: "Координати" };
+  }
+  const g = await getJson("https://geocoding-api.open-meteo.com/v1/search?count=1&language=uk&name=" + encodeURIComponent(raw));
+  if (!g.results || !g.results.length) throw new Error("Місце не знайдено. Введіть місто, MGRS або широту й довготу.");
+  const p = g.results[0];
+  return { lat: p.latitude, lon: p.longitude, label: [p.name, p.admin1, p.country].filter(Boolean).join(", ") };
+}
+
+/* ================= Погода ================= */
+const r2 = v => Math.round(v * 100) / 100;           // ~1 км
+function toMs(v, unit) {
+  if (v == null) return null;
+  if (/km/i.test(unit)) return v / 3.6;
+  if (/mp|mph/i.test(unit)) return v * 0.44704;
+  if (/kn/i.test(unit)) return v * 0.514444;
+  return v;
+}
+function cls(v, lim) { return v > lim ? "bad" : v > lim * 0.8 ? "warn" : "ok"; }
+
+async function check() {
+  const q = $("place").value.trim();
+  if (!q) return;
+  $("go").disabled = true;
+  try {
+    const t = curType(), air = t.domain === "air", water = t.domain === "surface" || t.domain === "underwater";
+    const p = await resolvePlace(q);
+    const lat = r2(p.lat), lon = r2(p.lon);
+
+    let url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+      "&wind_speed_unit=ms&timezone=auto&forecast_hours=1" +
+      "&current=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover" +
+      "&hourly=visibility";
+    if (air) {
+      url += ",wind_speed_80m,wind_speed_120m,wind_speed_180m,temperature_80m,temperature_120m,temperature_180m" +
+        ",wind_speed_925hPa,wind_speed_850hPa,wind_speed_700hPa,temperature_925hPa,temperature_850hPa,temperature_700hPa" +
+        ",geopotential_height_925hPa,geopotential_height_850hPa,geopotential_height_700hPa";
+    }
+    const jobs = [getJson(url)];
+    if (water) {
+      jobs.push(getJson("https://marine-api.open-meteo.com/v1/marine?latitude=" + lat + "&longitude=" + lon +
+        "&timezone=auto&current=wave_height,wave_period,sea_surface_temperature,ocean_current_velocity")
+        .catch(() => null));
+    }
+    const res = await Promise.all(jobs);
+    render(t, p, lat, lon, res[0], res[1] || null);
+  } catch (e) {
+    $("weather").hidden = false;
+    $("where").textContent = "Не вдалося отримати дані";
+    $("coords").textContent = "";
+    $("verdict").className = "v-bad";
+    $("verdict").textContent = e.message;
+    $("reasons").innerHTML = "";
+    $("airBox").hidden = true; $("seaBox").hidden = true;
+    $("meta").textContent = "";
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+function render(t, p, lat, lon, w, mar) {
+  const c = w.current, h = w.hourly, elev = w.elevation || 0;
+  const air = t.domain === "air", water = t.domain === "surface" || t.domain === "underwater";
+  const limWind = num("limWind"), limGust = num("limGust"), limVis = num("limVis");
+  const tmin = num("limTmin"), tmax = num("limTmax");
+  const vis = h.visibility[0];
+  const bad = [], warn = [];
+
+  // Вітер біля поверхні
+  if (c.wind_speed_10m > limWind) bad.push("Вітер біля поверхні " + c.wind_speed_10m + " м/с > " + limWind);
+  else if (c.wind_speed_10m > limWind * 0.8) warn.push("Вітер біля поверхні близький до ліміту");
+  if (c.wind_gusts_10m > limGust) bad.push("Пориви " + c.wind_gusts_10m + " м/с > " + limGust);
+  else if (c.wind_gusts_10m > limGust * 0.8) warn.push("Пориви близькі до ліміту");
+
+  // Температура
+  if (c.temperature_2m < tmin || c.temperature_2m > tmax)
+    bad.push("Температура повітря " + c.temperature_2m + " °C поза діапазоном " + tmin + ".." + tmax);
+
+  // Видимість (не для підводних)
+  if (t.domain !== "underwater" && limVis > 0 && vis != null && vis < limVis)
+    bad.push("Видимість " + Math.round(vis) + " м < " + limVis);
+
+  // Опади
+  if (c.precipitation > 0) {
+    const msg = "Опади: " + c.precipitation + " мм";
+    if (t.rain === "bad") bad.push(msg); else if (t.rain === "warn") warn.push(msg);
+  }
+  if (c.cloud_cover > 90 && air) warn.push("Суцільна хмарність " + c.cloud_cover + "%");
+
+  // Повітряні шари
+  $("airBox").hidden = !air;
+  if (air) {
+    const layers = [[10, c.wind_speed_10m, c.temperature_2m],
+      [80, h.wind_speed_80m[0], h.temperature_80m[0]],
+      [120, h.wind_speed_120m[0], h.temperature_120m[0]],
+      [180, h.wind_speed_180m[0], h.temperature_180m[0]]];
+    ["925", "850", "700"].forEach(l => {
+      const agl = h["geopotential_height_" + l + "hPa"][0] - elev;
+      if (agl > 200) layers.push([agl, h["wind_speed_" + l + "hPa"][0], h["temperature_" + l + "hPa"][0]]);
+    });
+    if (layers[2][1] > limWind) bad.push("Вітер на 120 м " + layers[2][1] + " м/с > " + limWind);
+    else if (layers[2][1] > limWind * 0.8) warn.push("Вітер на 120 м близький до ліміту");
+    const tb = $("layers"); tb.innerHTML = "";
+    layers.forEach(l => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = Math.round(l[0]) + " м";
+      const b = document.createElement("td"); b.textContent = l[1].toFixed(1); b.className = cls(l[1], limWind);
+      const d = document.createElement("td"); d.textContent = l[2].toFixed(1);
+      tr.append(a, b, d); tb.appendChild(tr);
+    });
+  }
+
+  // Море
+  $("seaBox").hidden = !water;
+  if (water) {
+    const limWave = num("limWave"), limCur = num("limCur");
+    const m = mar && mar.current ? mar.current : null, u = mar && mar.current_units ? mar.current_units : {};
+    const wave = m ? m.wave_height : null, per = m ? m.wave_period : null, sst = m ? m.sea_surface_temperature : null;
+    const cur = m ? toMs(m.ocean_current_velocity, u.ocean_current_velocity || "km/h") : null;
+    const rows = [];
+    if (wave == null && cur == null) {
+      warn.push("Дані по морю для цієї точки недоступні (суша або поза покриттям)");
+      rows.push(["Дані", "недоступні", ""]);
+    } else {
+      if (wave != null) {
+        rows.push(["Висота хвилі, м", wave.toFixed(2), cls(wave, limWave)]);
+        if (wave > limWave) bad.push("Хвиля " + wave.toFixed(2) + " м > " + limWave);
+        else if (wave > limWave * 0.8) warn.push("Хвиля близька до ліміту");
+      }
+      if (per != null) rows.push(["Період хвилі, с", per.toFixed(1), ""]);
+      if (sst != null) rows.push(["Температура води, °C", sst.toFixed(1), ""]);
+      if (cur != null) {
+        rows.push(["Течія, м/с", cur.toFixed(2), cls(cur, limCur)]);
+        if (cur > limCur) bad.push("Течія " + cur.toFixed(2) + " м/с > " + limCur);
+        else if (cur > limCur * 0.8) warn.push("Течія близька до ліміту");
+      }
+    }
+    const sb = $("sea"); sb.innerHTML = "";
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = r[0];
+      const b = document.createElement("td"); b.textContent = r[1]; b.className = r[2];
+      tr.append(a, b); sb.appendChild(tr);
+    });
+  }
+
+  // Підсумок
+  $("weather").hidden = false;
+  $("where").textContent = p.label + " · " + t.name;
+  $("coords").textContent = "Широта " + lat.toFixed(2) + ", довгота " + lon.toFixed(2) +
+    " · висота місцевості " + Math.round(elev) + " м н.р.м.";
+  const v = $("verdict");
+  if (bad.length) { v.className = "v-bad"; v.textContent = "Не рекомендовано"; }
+  else if (warn.length) { v.className = "v-warn"; v.textContent = "З обережністю"; }
+  else { v.className = "v-ok"; v.textContent = "Умови в нормі"; }
+  $("reasons").innerHTML = "";
+  bad.concat(warn).forEach(s => { const li = document.createElement("li"); li.textContent = s; $("reasons").appendChild(li); });
+  $("meta").textContent = "Видимість: " + (vis != null ? Math.round(vis) + " м" : "н/д") +
+    ". Хмарність: " + c.cloud_cover + "%. Дані: Open-Meteo, оновлено " + c.time.replace("T", " ") +
+    ". Це допоміжна оцінка: орієнтуйтеся також на показники самої платформи й офіційні джерела.";
+}
+
+/* ================= Запуск ================= */
+$("go").addEventListener("click", check);
+$("place").addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+$("type").addEventListener("change", applyType);
+
+/* ---- Встановлення як застосунок (PWA) ---- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+
+/* ---- Не гасити екран (працює, поки застосунок на екрані) ---- */
+let wakeLock = null;
+async function setWake(on) {
+  try {
+    if (on) wakeLock = await navigator.wakeLock.request("screen");
+    else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { $("wake").checked = false; }
+}
+if (!("wakeLock" in navigator)) $("wakeBox").hidden = true;
+$("wake").addEventListener("change", () => setWake($("wake").checked));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && $("wake").checked) setWake(true);
+});
+
+/* ---- Автооновлення умов (лише коли застосунок відкритий) ---- */
+setInterval(() => {
+  if ($("auto").checked && $("place").value.trim() && document.visibilityState === "visible") check();
+}, 10 * 60 * 1000);
+
+fillTypes();
+applyType();
+</script>
+</body>
+</html>
